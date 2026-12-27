@@ -121,13 +121,18 @@ static sqfs_err sqfs_decompressor_lzma(void *in, size_t insz,
 	res = lzma_code(&strm, LZMA_FINISH);
 	lzma_end(&strm);
 
-	if (res == LZMA_STREAM_END || (res == LZMA_OK &&
-		strm.total_out >= uncompressed_size && strm.avail_in == 0)) {
-		*outsz = uncompressed_size;
-		return SQFS_OK;
+	if (res == LZMA_STREAM_END) {
+		if (strm.total_out != uncompressed_size)
+			return SQFS_ERR;
+	} else if (res == LZMA_OK) {
+		if (strm.total_out < uncompressed_size || strm.avail_in != 0)
+			return SQFS_ERR;
+	} else {
+		return SQFS_ERR;
 	}
 
-	return SQFS_ERR;
+	*outsz = uncompressed_size;
+	return SQFS_OK;
 }
 #define CAN_DECOMPRESS_LZMA 1
 #endif
