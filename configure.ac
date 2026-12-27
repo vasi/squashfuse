@@ -75,6 +75,7 @@ AM_CONDITIONAL([SQ_WANT_DEMO], [test "x$sq_demo" = xyes])
 AC_CHECK_PROGS([sq_fusermount],[fusermount3 fusermount],[no])
 AC_CHECK_PROG([sq_mksquashfs],[mksquashfs],[yes],[no])
 AC_CHECK_PROGS([sq_md5sum],[md5sum gmd5sum],[no])
+AC_CHECK_PROG([sq_fio],[fio],[yes],[no])
 
 AS_CASE(["${build_os}__$sq_low_level$sq_fusermount$sq_mksquashfs$sq_md5sum"],
 				[linux*__yesfusermount*yes*md5sum],[sq_fuse_tests=yes],
@@ -82,12 +83,17 @@ AS_CASE(["${build_os}__$sq_low_level$sq_fusermount$sq_mksquashfs$sq_md5sum"],
 				[freebsd*__yes*yes*md5sum],[sq_fuse_tests=yes],
 				[netbsd*__yes*yes*md5sum],[sq_fuse_tests=yes],
 				[sq_fuse_tests=no])
+AS_CASE(["${build_os}__$sq_fuse_tests$sq_fio"],
+				[linux*__yesyes],[sq_fio_tests=yes],
+				[sq_fio_tests=no])
 AS_IF([test "x$sq_fuse_tests" = xyes],[sq_tests="$sq_tests FUSE"])
+AS_IF([test "x$sq_fio_tests" = xyes],[sq_tests="$sq_tests fio"])
 AS_IF([test "x$sq_mksquashfs$sq_demo" = xyesyes],[
 	sq_demo_tests=yes
 	sq_tests="$sq_tests demo"
 ])
 AM_CONDITIONAL([SQ_FUSE_TESTS], [test "x$sq_fuse_tests" = xyes])
+AM_CONDITIONAL([SQ_FIO_TESTS], [test "x$sq_fio_tests" = xyes])
 AM_CONDITIONAL([SQ_DEMO_TESTS], [test "x$sq_demo_tests" = xyes])
 AS_IF([test "x$sq_tests" = x], [sq_tests=" none"])
 
@@ -111,10 +117,21 @@ if test "x$sq_mksquashfs" = xyes; then
 	AC_MSG_RESULT([${sq_test_compressors:- none}])
 fi
 
+SQ_FAST_COMP=
+for comp in lz4 zstd lzo gzip $sq_test_compressors; do
+	case " $sq_test_compressors " in
+		*" $comp "*)
+			SQ_FAST_COMP="$comp"
+			break
+			;;
+	esac
+done
+
 AS_IF([test -z "$sq_test_compressors"], [sq_test_compressors=" none"])
 AC_SUBST([sq_mksquashfs_compressors])
 AC_SUBST([sq_test_compressors])
 AC_SUBST([SQ_TEST_SFS])
+AC_SUBST([SQ_FAST_COMP])
 AC_SUBST([SQ_SMOKE_TESTS])
 AC_SUBST([SQ_SMOKE_ST_TESTS])
 AC_CONFIG_FILES([tests/ll-smoke.sh],[chmod +x tests/ll-smoke.sh])
@@ -164,4 +181,6 @@ AS_ECHO(["Low-level FUSE driver ..... : $sq_low_level"])
 AS_ECHO(["Demo program .............. : $sq_demo"])
 AS_ECHO(["Tests ..................... :$sq_tests"])
 AS_ECHO(["Test compressors .......... :$sq_test_compressors"])
+AS_IF([test "x$sq_fio_tests" = xyes],
+	[AS_ECHO(["FIO compressor ............ : $SQ_FAST_COMP"])])
 AS_ECHO()

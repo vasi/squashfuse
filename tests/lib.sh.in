@@ -1,4 +1,5 @@
 sq_test_sfs="@SQ_TEST_SFS@"
+sq_fast_comp="@SQ_FAST_COMP@"
 
 sq_umount() {
     case @build_os@ in

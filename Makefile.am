@@ -134,28 +134,45 @@ tests_cachetest_LDADD = libsquashfuse.la $(COMPRESSION_LIBS)
 tests_endiantest_SOURCES = tests/endiantest.c
 TESTS += tests/cachetest tests/endiantest
 endif
+if SQ_FIO_TESTS
+TESTS += tests/fio.sh
+if MULTITHREADED
+TESTS += tests/fio-singlethreaded.sh
+endif
+endif
 if SQ_DEMO_TESTS
 TESTS += tests/ls.sh
 endif
 tests/fixtures/.source-stamp:
-	mkdir -p tests/fixtures/source/subdir
-	head -c 64000000 /dev/urandom > tests/fixtures/source/rand1
-	head -c 17000 /dev/urandom > tests/fixtures/source/rand2
-	head -c 100000000 /dev/urandom > tests/fixtures/source/rand3
-	head -c 23200 /dev/urandom > tests/fixtures/source/subdir/rand4
-	head -c 87 /dev/zero > "tests/fixtures/source/z1 with spaces"
+	$(AM_V_GEN)mkdir -p tests/fixtures/source/subdir && \
+	seq 1 200000 > tests/fixtures/source/comp1 && \
+	seq 1 500000 > tests/fixtures/source/comp2 && \
+	head -c 200000 /dev/urandom > tests/fixtures/source/rand1 && \
+	head -c 17000 /dev/urandom > tests/fixtures/source/rand2 && \
+	head -c 23200 /dev/urandom > tests/fixtures/source/subdir/rand4 && \
+	head -c 87 /dev/zero > "tests/fixtures/source/z1 with spaces" && \
 	touch $@
 
 $(SQ_TEST_SFS): tests/fixtures/.source-stamp
-	comp=`basename $@ .sfs`; \
-	mksquashfs tests/fixtures/source $@ -comp $$comp -no-progress -noappend
+	$(AM_V_GEN)comp=`basename $@ .sfs`; \
+	mksquashfs tests/fixtures/source $@ -comp $$comp -no-progress -noappend >/dev/null
+
+tests/fixtures/.fio-source-stamp:
+	$(AM_V_GEN)mkdir -p tests/fixtures/fio-source && \
+	seq 1 8500000 > tests/fixtures/fio-source/fio1 && \
+	head -c 17000 /dev/urandom > tests/fixtures/fio-source/fio2 && \
+	seq 1 13000000 > tests/fixtures/fio-source/fio3 && \
+	touch $@
+
+tests/fixtures/fio-$(SQ_FAST_COMP).sfs: tests/fixtures/.fio-source-stamp
+	$(AM_V_GEN)mksquashfs tests/fixtures/fio-source $@ -comp $(SQ_FAST_COMP) -no-progress -noappend >/dev/null
 
 $(SQ_SMOKE_TESTS): tests/ll-smoke.sh tests/lib.sh
-	comp=`basename $@ .multithreaded | sed 's/^ll-smoke-mt-//'`; \
+	$(AM_V_GEN)comp=`basename $@ .multithreaded | sed 's/^ll-smoke-mt-//'`; \
 	echo "tests/fixtures/$$comp.sfs" > $@
 
 $(SQ_SMOKE_ST_TESTS): tests/ll-smoke.sh tests/lib.sh
-	comp=`basename $@ .singlethreaded | sed 's/^ll-smoke-st-//'`; \
+	$(AM_V_GEN)comp=`basename $@ .singlethreaded | sed 's/^ll-smoke-st-//'`; \
 	echo "tests/fixtures/$$comp.sfs" > $@
 
 tests/ll-smoke-mt-gzip.multithreaded tests/ll-smoke-st-gzip.singlethreaded: tests/fixtures/gzip.sfs
@@ -164,8 +181,9 @@ tests/ll-smoke-mt-lzo.multithreaded tests/ll-smoke-st-lzo.singlethreaded: tests/
 tests/ll-smoke-mt-lz4.multithreaded tests/ll-smoke-st-lz4.singlethreaded: tests/fixtures/lz4.sfs
 tests/ll-smoke-mt-zstd.multithreaded tests/ll-smoke-st-zstd.singlethreaded: tests/fixtures/zstd.sfs
 
+tests/fio.log tests/fio-singlethreaded.log: tests/fixtures/fio-$(SQ_FAST_COMP).sfs tests/lib.sh
 tests/ls.log: $(SQ_TEST_SFS) tests/lib.sh
-EXTRA_DIST += tests/ls.sh tests/notify_test.sh
+EXTRA_DIST += tests/fio.sh tests/fio-singlethreaded.sh tests/ls.sh tests/notify_test.sh
 
 clean-local:
 	rm -rf tests/fixtures
@@ -177,4 +195,4 @@ $(libsquashfuse_convenience_la_OBJECTS): swap.h.inc
 swap.h.inc swap.c.inc: gen_swap.sh squashfs_fs.h Makefile
 	SED="$(SED)" $(srcdir)/gen_swap.sh $(srcdir)/squashfs_fs.h
 
-EXTRA_DIST += ci/expected-features/all ci/expected-features/demo
+EXTRA_DIST += ci/expected-features/all ci/expected-features/nofio ci/expected-features/demo
