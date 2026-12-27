@@ -1,3 +1,12 @@
+0.6.6 - 27 Dec 2026
+
+  * Security fixes for malformed SquashFS images: validate metadata block
+    bounds in sqfs_table_get and sqfs_md_block_read, harden sqfs_blockidx
+    bounds and caching, and verify decoded length in sqfs_decompressor_lzma
+    (GHSA-hhj4-gvmg-j8j6, GHSA-r5m2-5h56-gfj3)
+  * squashfuse_ll: let the kernel cache directory listings
+  * Improve CI and test suite speed
+
 0.6.5 - 19 Oct 2026
 
   * No code changes since 0.6.4; republish with a source tarball
