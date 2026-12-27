@@ -135,6 +135,7 @@ void sqfs_destroy(sqfs *fs) {
 	sqfs_table_destroy(&fs->frag_table);
 	if (sqfs_export_ok(fs))
 		sqfs_table_destroy(&fs->export_table);
+	sqfs_table_destroy(&fs->xattr_table);
 	sqfs_cache_destroy(&fs->md_cache);
 	sqfs_cache_destroy(&fs->data_cache);
 	sqfs_cache_destroy(&fs->frag_cache);
@@ -221,6 +222,8 @@ sqfs_err sqfs_data_block_read(sqfs *fs, sqfs_off_t pos, uint32_t hdr,
 	bool compressed;
 	uint32_t size;
 	sqfs_data_header(hdr, &compressed, &size);
+	if (size > fs->sb.block_size)
+		return SQFS_ERR;
 	return sqfs_block_read(fs, pos, compressed, size,
 		fs->sb.block_size, block);
 }
