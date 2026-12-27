@@ -1,3 +1,5 @@
+sq_test_sfs="@SQ_TEST_SFS@"
+
 sq_umount() {
     case @build_os@ in
         linux*)

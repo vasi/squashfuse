@@ -105,6 +105,9 @@ squashfuse_extract_LDADD = libsquashfuse.la $(COMPRESSION_LIBS) \
 endif
 
 TEST_SUITE_LOG = tests/test-suite.log
+TEST_EXTENSIONS = .sh .multithreaded .singlethreaded
+MULTITHREADED_LOG_COMPILER = $(SHELL) tests/ll-smoke.sh
+SINGLETHREADED_LOG_COMPILER = $(SHELL) tests/ll-smoke.sh -s
 TESTS =
 check_PROGRAMS =
 if SQ_ZLIB_TESTS
@@ -114,13 +117,13 @@ tests_malformedtest_SOURCES = tests/malformedtest.c
 tests_malformedtest_LDADD = libsquashfuse.la $(COMPRESSION_LIBS)
 endif
 if SQ_FUSE_TESTS
-TESTS += tests/ll-smoke.sh
+TESTS += $(SQ_SMOKE_TESTS)
 TESTS += tests/notify_test.sh
 if MULTITHREADED
 # I know this test looks backwards, but the default smoke test is multithreaded
 # when threading is enabled. So we additionally run a singlethreaded test in
 # that case.
-TESTS += tests/ll-smoke-singlethreaded.sh
+TESTS += $(SQ_SMOKE_ST_TESTS)
 endif
 if SIGTERM_HANDLER
 TESTS += tests/umount-test.sh
@@ -134,11 +137,41 @@ endif
 if SQ_DEMO_TESTS
 TESTS += tests/ls.sh
 endif
-tests/ll-smoke.sh tests/ls.sh: tests/lib.sh
-EXTRA_DIST += tests/ll-smoke-singlethreaded.sh tests/ls.sh tests/notify_test.sh
+tests/fixtures/.source-stamp:
+	mkdir -p tests/fixtures/source/subdir
+	head -c 64000000 /dev/urandom > tests/fixtures/source/rand1
+	head -c 17000 /dev/urandom > tests/fixtures/source/rand2
+	head -c 100000000 /dev/urandom > tests/fixtures/source/rand3
+	head -c 23200 /dev/urandom > tests/fixtures/source/subdir/rand4
+	head -c 87 /dev/zero > "tests/fixtures/source/z1 with spaces"
+	touch $@
+
+$(SQ_TEST_SFS): tests/fixtures/.source-stamp
+	comp=`basename $@ .sfs`; \
+	mksquashfs tests/fixtures/source $@ -comp $$comp -no-progress -noappend
+
+$(SQ_SMOKE_TESTS): tests/ll-smoke.sh tests/lib.sh
+	comp=`basename $@ .multithreaded | sed 's/^ll-smoke-mt-//'`; \
+	echo "tests/fixtures/$$comp.sfs" > $@
+
+$(SQ_SMOKE_ST_TESTS): tests/ll-smoke.sh tests/lib.sh
+	comp=`basename $@ .singlethreaded | sed 's/^ll-smoke-st-//'`; \
+	echo "tests/fixtures/$$comp.sfs" > $@
+
+tests/ll-smoke-mt-gzip.multithreaded tests/ll-smoke-st-gzip.singlethreaded: tests/fixtures/gzip.sfs
+tests/ll-smoke-mt-xz.multithreaded tests/ll-smoke-st-xz.singlethreaded: tests/fixtures/xz.sfs
+tests/ll-smoke-mt-lzo.multithreaded tests/ll-smoke-st-lzo.singlethreaded: tests/fixtures/lzo.sfs
+tests/ll-smoke-mt-lz4.multithreaded tests/ll-smoke-st-lz4.singlethreaded: tests/fixtures/lz4.sfs
+tests/ll-smoke-mt-zstd.multithreaded tests/ll-smoke-st-zstd.singlethreaded: tests/fixtures/zstd.sfs
+
+tests/ls.log: $(SQ_TEST_SFS) tests/lib.sh
+EXTRA_DIST += tests/ls.sh tests/notify_test.sh
+
+clean-local:
+	rm -rf tests/fixtures
 
 # Handle generation of swap include files
-CLEANFILES = swap.h.inc swap.c.inc
+CLEANFILES = swap.h.inc swap.c.inc $(SQ_SMOKE_TESTS) $(SQ_SMOKE_ST_TESTS)
 EXTRA_DIST += swap.h.inc swap.c.inc
 $(libsquashfuse_convenience_la_OBJECTS): swap.h.inc
 swap.h.inc swap.c.inc: gen_swap.sh squashfs_fs.h Makefile

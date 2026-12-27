@@ -91,9 +91,31 @@ AM_CONDITIONAL([SQ_FUSE_TESTS], [test "x$sq_fuse_tests" = xyes])
 AM_CONDITIONAL([SQ_DEMO_TESTS], [test "x$sq_demo_tests" = xyes])
 AS_IF([test "x$sq_tests" = x], [sq_tests=" none"])
 
+sq_test_compressors=
+SQ_TEST_SFS=
+SQ_SMOKE_TESTS=
+SQ_SMOKE_ST_TESTS=
+if test "x$sq_mksquashfs" = xyes; then
+	AC_MSG_CHECKING([for mksquashfs compressors])
+	: > conftest.comp_in
+	for comp in $sq_mksquashfs_compressors; do
+		if mksquashfs conftest.comp_in conftest.comp_out -comp $comp -noappend >/dev/null 2>&1; then
+			sq_test_compressors="$sq_test_compressors $comp"
+			SQ_TEST_SFS="$SQ_TEST_SFS tests/fixtures/$comp.sfs"
+			SQ_SMOKE_TESTS="$SQ_SMOKE_TESTS tests/ll-smoke-mt-$comp.multithreaded"
+			SQ_SMOKE_ST_TESTS="$SQ_SMOKE_ST_TESTS tests/ll-smoke-st-$comp.singlethreaded"
+		fi
+		rm -f conftest.comp_out
+	done
+	rm -f conftest.comp_in
+	AC_MSG_RESULT([${sq_test_compressors:- none}])
+fi
+
 AC_SUBST([sq_mksquashfs_compressors])
+AC_SUBST([SQ_TEST_SFS])
+AC_SUBST([SQ_SMOKE_TESTS])
+AC_SUBST([SQ_SMOKE_ST_TESTS])
 AC_CONFIG_FILES([tests/ll-smoke.sh],[chmod +x tests/ll-smoke.sh])
-AC_CONFIG_FILES([tests/ll-smoke-singlethreaded.sh],[chmod +x tests/ll-smoke-singlethreaded.sh])
 AC_CONFIG_FILES([tests/umount-test.sh],[chmod +x tests/umount-test.sh])
 
 
@@ -139,4 +161,6 @@ AS_ECHO(["High-level FUSE driver .... : $sq_high_level"])
 AS_ECHO(["Low-level FUSE driver ..... : $sq_low_level"])
 AS_ECHO(["Demo program .............. : $sq_demo"])
 AS_ECHO(["Tests ..................... :$sq_tests"])
+AS_IF([test -n "$sq_test_compressors"],
+	[AS_ECHO(["Test compressors .......... :$sq_test_compressors"])])
 AS_ECHO()
