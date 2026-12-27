@@ -15,6 +15,26 @@ sq_is_mountpoint() {
     mount | grep -q "$1"
 }
 
+sq_wait_mount() {
+    for _ in $(seq "$2"); do
+        if sq_is_mountpoint "$1"; then
+            return 0
+        fi
+        sleep 1
+    done
+    sq_is_mountpoint "$1"
+}
+
+sq_wait_umount() {
+    for _ in $(seq "$2"); do
+        if ! sq_is_mountpoint "$1"; then
+            return 0
+        fi
+        sleep 1
+    done
+    ! sq_is_mountpoint "$1"
+}
+
 find_compressors() {
   touch "$WORKDIR/comp_input"
   compressors=

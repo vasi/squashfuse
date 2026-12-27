@@ -128,14 +128,7 @@ echo "Mounting subdirectory..."
 $SFLL $SFLL_EXTRA_ARGS -osubdir=subdir "$IMAGE" "$WORKDIR/mount"
 
 # Wait up to 5 seconds to be mounted. TSAN builds can take some time to mount.
-for _ in $(seq 5); do
-if sq_is_mountpoint "$WORKDIR/mount"; then
-    break
-fi
-sleep 1
-done
-
-if ! sq_is_mountpoint "$WORKDIR/mount"; then
+if ! sq_wait_mount "$WORKDIR/mount" 5; then
     echo "Image did not mount after 5 seconds."
     cp "$WORKDIR/squashfs_ll.log" /tmp/squashfs_ll.smoke.log
     echo "There may be clues in /tmp/squashfs_ll.smoke.log"
@@ -156,8 +149,7 @@ if [ "x$test_idle_timeout" = xyes ]; then
         exit 1
     fi
     echo "Waiting up to $(( IDLE_TIMEOUT + 10 )) seconds for idle unmount..."
-    sleep $(( IDLE_TIMEOUT + 10 ))
-    if sq_is_mountpoint "$WORKDIR/mount"; then
+    if ! sq_wait_umount "$WORKDIR/mount" $(( IDLE_TIMEOUT + 10 )); then
         echo "FS did not idle unmount in timely way."
         exit 1
     fi
