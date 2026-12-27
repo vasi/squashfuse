@@ -197,6 +197,27 @@ done:
 	return ok;
 }
 
+static int test_oversized_md_block(void) {
+	FILE *file = make_image(SQUASHFS_FILE_SIZE, SQUASHFS_FILE_LOG);
+	sqfs fs;
+	sqfs_inode inode;
+	uint16_t header = SQUASHFS_COMPRESSED_BIT | (SQUASHFS_METADATA_SIZE + 1);
+	int ok = 0;
+	if (!file)
+		return 0;
+	sqfs_swapin16(&header);
+	if (!write_at(file, INODE_TABLE_START, &header, sizeof(header)) ||
+		fflush(file) != 0)
+		goto done;
+	if (sqfs_init(&fs, fileno(file), 0) != SQFS_OK)
+		goto done;
+	ok = sqfs_inode_get(&fs, &inode, sqfs_inode_root(&fs)) == SQFS_ERR;
+	sqfs_destroy(&fs);
+done:
+	fclose(file);
+	return ok;
+}
+
 int main(void) {
 	if (!test_block_size(SQUASHFS_FILE_SIZE, SQUASHFS_FILE_LOG, SQFS_OK) ||
 		!test_block_size(SQUASHFS_FILE_MAX_SIZE, SQUASHFS_FILE_MAX_LOG, SQFS_OK) ||
@@ -206,7 +227,7 @@ int main(void) {
 		!test_block_size(SQUASHFS_FILE_SIZE, UINT16_MAX, SQFS_BADFORMAT) ||
 		!test_block_size(SQUASHFS_FILE_MAX_SIZE * 2U, 21, SQFS_BADFORMAT) ||
 		!test_metadata_offset() || !test_fragment_offset() ||
-		!test_table_bounds()) {
+		!test_table_bounds() || !test_oversized_md_block()) {
 		fprintf(stderr, "malformed image regression test failed\n");
 		return 1;
 	}
