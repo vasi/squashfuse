@@ -26,9 +26,9 @@ jobs:
           - name: Old distro
             os: ubuntu-22.04
           - name: macFUSE
-            os: macos-15
+            os: macos-latest
           - name: FUSE-T
-            os: macos-15
+            os: macos-latest
     env:
       CHECK_FEATURES: ${{ matrix.check_features }}
       CONFIGURE_ARGS: ${{ matrix.configure_args }}
@@ -140,7 +140,7 @@ jobs:
     - name: start FreeBSD VM
       uses: vmactions/freebsd-vm@v1
       with:
-        release: "14.4"
+        release: "15"
         run: |
           set -x
           # install dependencies
