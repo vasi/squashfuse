@@ -111,7 +111,9 @@ if test "x$sq_mksquashfs" = xyes; then
 	AC_MSG_RESULT([${sq_test_compressors:- none}])
 fi
 
+AS_IF([test -z "$sq_test_compressors"], [sq_test_compressors=" none"])
 AC_SUBST([sq_mksquashfs_compressors])
+AC_SUBST([sq_test_compressors])
 AC_SUBST([SQ_TEST_SFS])
 AC_SUBST([SQ_SMOKE_TESTS])
 AC_SUBST([SQ_SMOKE_ST_TESTS])
@@ -161,6 +163,5 @@ AS_ECHO(["High-level FUSE driver .... : $sq_high_level"])
 AS_ECHO(["Low-level FUSE driver ..... : $sq_low_level"])
 AS_ECHO(["Demo program .............. : $sq_demo"])
 AS_ECHO(["Tests ..................... :$sq_tests"])
-AS_IF([test -n "$sq_test_compressors"],
-	[AS_ECHO(["Test compressors .......... :$sq_test_compressors"])])
+AS_ECHO(["Test compressors .......... :$sq_test_compressors"])
 AS_ECHO()

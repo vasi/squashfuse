@@ -77,15 +77,20 @@ jobs:
       - name: check discovered features
         run: diff -u ci/expected-features/${CHECK_FEATURES:-all} ci/features
         if: matrix.name != 'distcheck'
+      - name: detect cpu count
+        run: |
+          NPROC=$(nproc 2>/dev/null || sysctl -n hw.ncpu)
+          echo "NPROC=$NPROC" >> "$GITHUB_ENV"
+          echo "Using $NPROC parallel jobs"
       - name: build
-        run: make -j$(nproc 2>/dev/null || sysctl -n hw.ncpu) V=1
+        run: make -j"$NPROC" V=1
         if: matrix.name != 'distcheck'
       - name: test
-        run: make -j$(nproc 2>/dev/null || sysctl -n hw.ncpu) check
+        run: make -j"$NPROC" check
         # Can't accept security warning to allow macFUSE kext to work in CI
         if: matrix.name != 'macFUSE' && matrix.name != 'distcheck'
       - name: distcheck
-        run: make -j$(nproc 2>/dev/null || sysctl -n hw.ncpu) distcheck
+        run: make -j"$NPROC" distcheck
         if: matrix.name == 'distcheck'
       - name: install
         run: sudo make install
@@ -154,9 +159,10 @@ jobs:
           # build
           ./autogen.sh
           CPPFLAGS="-I/usr/local/include -Werror" LDFLAGS="-L/usr/local/lib" ./configure
-          make -j$(sysctl -n hw.ncpu)
+          NPROC=$(sysctl -n hw.ncpu)
+          make -j"$NPROC"
           # test
-          if ! make -j$(sysctl -n hw.ncpu) check; then
+          if ! make -j"$NPROC" check; then
             cat tests/test-suite.log
             exit 1
           fi

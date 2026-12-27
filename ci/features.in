@@ -3,3 +3,4 @@ High-level: @sq_high_level@
 Low-level: @sq_low_level@
 Demo: @sq_demo@
 Tests:@sq_tests@
+Test compressors:@sq_test_compressors@

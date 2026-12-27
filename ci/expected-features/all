@@ -3,3 +3,4 @@ High-level: yes
 Low-level: yes
 Demo: yes
 Tests: FUSE demo
+Test compressors: gzip xz lzo lz4 zstd
