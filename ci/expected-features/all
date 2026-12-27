@@ -2,5 +2,5 @@ Decompressors: ZLIB XZ LZO LZ4 ZSTD
 High-level: yes
 Low-level: yes
 Demo: yes
-Tests: FUSE demo
+Tests: FUSE fio demo
 Test compressors: gzip xz lzo lz4 zstd

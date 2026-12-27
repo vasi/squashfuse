@@ -27,8 +27,10 @@ jobs:
             os: ubuntu-22.04
           - name: macFUSE
             os: macos-latest
+            check_features: nofio
           - name: FUSE-T
             os: macos-latest
+            check_features: nofio
     env:
       CHECK_FEATURES: ${{ matrix.check_features }}
       CONFIGURE_ARGS: ${{ matrix.configure_args }}
@@ -166,6 +168,6 @@ jobs:
             cat tests/test-suite.log
             exit 1
           fi
-          diff -u ci/expected-features/all ci/features
+          diff -u ci/expected-features/nofio ci/features
           # install check
           make install

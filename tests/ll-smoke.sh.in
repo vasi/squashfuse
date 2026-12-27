@@ -81,19 +81,11 @@ if [ "x$test_nonexistent_mountpoint" = xyes ]; then
     fi
 fi
 
-if command -v fio >/dev/null; then
-    echo "FIO tests..."
-    fio --filename="$WORKDIR/mount/rand1" --direct=1 --rw=randread --ioengine=libaio --bs=512 --iodepth=16 --numjobs=4 --name=j1 --minimal --output=/dev/null --runtime 30
-    fio --filename="$WORKDIR/mount/rand2" --rw=randread --ioengine=libaio --bs=4k --iodepth=16 --numjobs=4 --name=j2 --minimal --output=/dev/null --runtime 30
-    fio --filename="$WORKDIR/mount/rand3" --rw=randread --ioengine=psync --bs=128k --name=j3 --minimal --output=/dev/null --runtime 30
-else
-    echo "Consider installing fio for better test coverage."
-fi
-
 echo "Comparing files..."
+cmp "$SRCDIR/comp1" "$WORKDIR/mount/comp1"
+cmp "$SRCDIR/comp2" "$WORKDIR/mount/comp2"
 cmp "$SRCDIR/rand1" "$WORKDIR/mount/rand1"
 cmp "$SRCDIR/rand2" "$WORKDIR/mount/rand2"
-cmp "$SRCDIR/rand3" "$WORKDIR/mount/rand3"
 cmp "$SRCDIR/subdir/rand4" "$WORKDIR/mount/subdir/rand4"
 cmp "$SRCDIR/z1 with spaces" "$WORKDIR/mount/z1 with spaces"
 
@@ -114,8 +106,8 @@ if [ -e "$WORKDIR/mount/bogus" ]; then
     exit 1
 fi
 
-SRCSZ=$(wc -c < "$SRCDIR/rand1")
-MNTSZ=$(wc -c < "$WORKDIR/mount/rand1")
+SRCSZ=$(wc -c < "$SRCDIR/comp1")
+MNTSZ=$(wc -c < "$WORKDIR/mount/comp1")
 if [ "$SRCSZ" != "$MNTSZ" ]; then
     echo "Bogus size $MNTSZ != $SRCSZ"
     exit 1
@@ -128,14 +120,7 @@ echo "Mounting subdirectory..."
 $SFLL $SFLL_EXTRA_ARGS -osubdir=subdir "$IMAGE" "$WORKDIR/mount"
 
 # Wait up to 5 seconds to be mounted. TSAN builds can take some time to mount.
-for _ in $(seq 5); do
-if sq_is_mountpoint "$WORKDIR/mount"; then
-    break
-fi
-sleep 1
-done
-
-if ! sq_is_mountpoint "$WORKDIR/mount"; then
+if ! sq_wait_mount "$WORKDIR/mount" 5; then
     echo "Image did not mount after 5 seconds."
     cp "$WORKDIR/squashfs_ll.log" /tmp/squashfs_ll.smoke.log
     echo "There may be clues in /tmp/squashfs_ll.smoke.log"
@@ -156,8 +141,7 @@ if [ "x$test_idle_timeout" = xyes ]; then
         exit 1
     fi
     echo "Waiting up to $(( IDLE_TIMEOUT + 10 )) seconds for idle unmount..."
-    sleep $(( IDLE_TIMEOUT + 10 ))
-    if sq_is_mountpoint "$WORKDIR/mount"; then
+    if ! sq_wait_umount "$WORKDIR/mount" $(( IDLE_TIMEOUT + 10 )); then
         echo "FS did not idle unmount in timely way."
         exit 1
     fi
