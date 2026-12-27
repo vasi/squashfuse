@@ -342,6 +342,36 @@ static int test_superblock_read(void) {
 	return ok;
 }
 
+/* Read a file whose fragment block claims to be `size` bytes, uncompressed. */
+static int test_data_block_size(uint32_t size, sqfs_err expected) {
+	FILE *file = make_image(4096, 12);
+	sqfs fs;
+	sqfs_inode inode;
+	struct squashfs_fragment_entry frag;
+	sqfs_off_t read_size = 4;
+	char buf[4];
+	int ok = 0;
+	if (!file)
+		return 0;
+	memset(&frag, 0, sizeof(frag));
+	frag.start_block = FRAGMENT_DATA_START;
+	frag.size = SQUASHFS_COMPRESSED_BIT_BLOCK | size;
+	sqfs_swapin_fragment_entry(&frag);
+	/* Pad the image so that reading the block doesn't hit the end of file. */
+	if (!write_at(file, FRAGMENT_METADATA_START + sizeof(uint16_t),
+			&frag, sizeof(frag)) ||
+		!write_at(file, 2 * 4096, "", 1) || fflush(file) != 0)
+		goto done;
+	if (sqfs_init(&fs, fileno(file), 0) != SQFS_OK)
+		goto done;
+	if (sqfs_inode_get(&fs, &inode, sqfs_inode_root(&fs)) == SQFS_OK)
+		ok = sqfs_read_range(&fs, &inode, 0, &read_size, buf) == expected;
+	sqfs_destroy(&fs);
+done:
+	fclose(file);
+	return ok;
+}
+
 int main(void) {
 	if (!test_block_size(SQUASHFS_FILE_SIZE, SQUASHFS_FILE_LOG, SQFS_OK) ||
 		!test_block_size(SQUASHFS_FILE_MAX_SIZE, SQUASHFS_FILE_MAX_LOG, SQFS_OK) ||
@@ -353,7 +383,9 @@ int main(void) {
 		!test_metadata_offset() || !test_fragment_offset() ||
 		!test_table_bounds() || !test_oversized_md_block() ||
 		!test_blockidx_fragment_boundary() || !test_blockidx_bounds() ||
-		!test_lzma_short_stream() || !test_superblock_read()) {
+		!test_lzma_short_stream() || !test_superblock_read() ||
+		!test_data_block_size(4096, SQFS_OK) ||
+		!test_data_block_size(4097, SQFS_ERR)) {
 		fprintf(stderr, "malformed image regression test failed\n");
 		return 1;
 	}

@@ -221,6 +221,8 @@ sqfs_err sqfs_data_block_read(sqfs *fs, sqfs_off_t pos, uint32_t hdr,
 	bool compressed;
 	uint32_t size;
 	sqfs_data_header(hdr, &compressed, &size);
+	if (size > fs->sb.block_size)
+		return SQFS_ERR;
 	return sqfs_block_read(fs, pos, compressed, size,
 		fs->sb.block_size, block);
 }
