@@ -33,19 +33,40 @@
 		ov.Offset = (DWORD)off;
 		ov.OffsetHigh = (DWORD)(off >> 32);
 
-		if (ReadFile(file, buf, count, &bread, &ov) == FALSE)
+		if (ReadFile(file, buf, count, &bread, &ov) == FALSE) {
+			/* Reading at or past EOF is not an error, like pread() */
+			if (GetLastError() == ERROR_HANDLE_EOF)
+				return 0;
 			return -1;
+		}
 		return bread;
 	}
 #else
 	#define SQFEATURE NONSTD_PREAD_DEF
 	#include "nonstd-internal.h"
 
+	#include <errno.h>
 	#include <unistd.h>
 
 	#include "common.h"
 
+	/* pread() may legitimately return fewer bytes than requested before EOF
+	 * (signals, network or FUSE filesystems), so keep reading until we have
+	 * everything or hit EOF. Returns -1 on any other error (not EINTR). */
 	ssize_t sqfs_pread(sqfs_fd_t fd, void *buf, size_t count, sqfs_off_t off) {
-		return pread(fd, buf, count, off);
+		size_t done = 0;
+		while (done < count) {
+			ssize_t n = pread(fd, (char *)buf + done, count - done,
+				off + (sqfs_off_t)done);
+			if (n < 0) {
+				if (errno == EINTR)
+					continue;
+				return -1;
+			}
+			if (n == 0)
+				break;
+			done += (size_t)n;
+		}
+		return (ssize_t)done;
 	}
 #endif
