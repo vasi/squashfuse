@@ -203,6 +203,8 @@ sqfs_err sqfs_md_block_read(sqfs *fs, sqfs_off_t pos, size_t *data_size,
 	sqfs_swapin16(&hdr);
 	
 	sqfs_md_header(hdr, &compressed, &size);
+	if (size > SQUASHFS_METADATA_SIZE)
+		return SQFS_ERR;
 	
 	err = sqfs_block_read(fs, pos, compressed, size,
 		SQUASHFS_METADATA_SIZE, block);

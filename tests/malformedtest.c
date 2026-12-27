@@ -3,6 +3,7 @@
 #include "file.h"
 #include "swap.h"
 
+#include <stddef.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -159,6 +160,135 @@ done:
 	return ok;
 }
 
+static int test_table_bounds(void) {
+	FILE *file = make_image(SQUASHFS_FILE_SIZE, SQUASHFS_FILE_LOG);
+	sqfs fs;
+	struct squashfs_fragment_entry frag;
+	uint32_t fragments = 2;
+	uint16_t header;
+	int ok = 0;
+	if (!file)
+		return 0;
+	sqfs_swapin32(&fragments);
+	if (!write_at(file, offsetof(struct squashfs_super_block, fragments),
+			&fragments, sizeof(fragments)) || fflush(file) != 0)
+		goto done;
+	if (sqfs_init(&fs, fileno(file), 0) != SQFS_OK)
+		goto done;
+	if (sqfs_frag_entry(&fs, &frag, 0) != SQFS_OK)
+		goto destroy;
+	if (sqfs_frag_entry(&fs, &frag, 1) != SQFS_ERR)
+		goto destroy;
+	sqfs_destroy(&fs);
+
+	/* Also reject a truncated metadata block even for entry 0. */
+	header = SQUASHFS_COMPRESSED_BIT | 1;
+	sqfs_swapin16(&header);
+	if (!write_at(file, FRAGMENT_METADATA_START, &header, sizeof(header)) ||
+		fflush(file) != 0)
+		goto done;
+	if (sqfs_init(&fs, fileno(file), 0) != SQFS_OK)
+		goto done;
+	ok = sqfs_frag_entry(&fs, &frag, 0) == SQFS_ERR;
+destroy:
+	sqfs_destroy(&fs);
+done:
+	fclose(file);
+	return ok;
+}
+
+static int test_oversized_md_block(void) {
+	FILE *file = make_image(SQUASHFS_FILE_SIZE, SQUASHFS_FILE_LOG);
+	sqfs fs;
+	sqfs_inode inode;
+	uint16_t header = SQUASHFS_COMPRESSED_BIT | (SQUASHFS_METADATA_SIZE + 1);
+	int ok = 0;
+	if (!file)
+		return 0;
+	sqfs_swapin16(&header);
+	if (!write_at(file, INODE_TABLE_START, &header, sizeof(header)) ||
+		fflush(file) != 0)
+		goto done;
+	if (sqfs_init(&fs, fileno(file), 0) != SQFS_OK)
+		goto done;
+	ok = sqfs_inode_get(&fs, &inode, sqfs_inode_root(&fs)) == SQFS_ERR;
+	sqfs_destroy(&fs);
+done:
+	fclose(file);
+	return ok;
+}
+
+static int test_blockidx_fragment_boundary(void) {
+	FILE *file = make_image(4096, 12);
+	sqfs fs;
+	sqfs_inode inode;
+	sqfs_blocklist bl;
+	int ok = 0;
+	if (!file)
+		return 0;
+	if (sqfs_init(&fs, fileno(file), 0) != SQFS_OK)
+		goto done;
+	if (sqfs_inode_get(&fs, &inode, sqfs_inode_root(&fs)) != SQFS_OK)
+		goto destroy;
+	inode.xtra.reg.file_size = 4088U * 4096U + 4U;
+	ok = sqfs_blockidx_blocklist(&fs, &inode, &bl, (sqfs_off_t)4088 * 4096) == SQFS_OK &&
+		bl.remain == 0;
+destroy:
+	sqfs_destroy(&fs);
+done:
+	fclose(file);
+	return ok;
+}
+
+static int test_blockidx_bounds(void) {
+	FILE *file = make_image(4096, 12);
+	static const uint8_t zeros[SQUASHFS_METADATA_SIZE];
+	uint16_t header = SQUASHFS_COMPRESSED_BIT | SQUASHFS_METADATA_SIZE;
+	long pos = 1024;
+	sqfs fs;
+	sqfs_inode inode;
+	sqfs_blocklist bl;
+	int i, ok = 0;
+
+	if (!file)
+		return 0;
+	sqfs_swapin16(&header);
+	for (i = 0; i < 2; ++i) {
+		if (!write_at(file, pos, &header, sizeof(header)) ||
+			!write_at(file, pos + (long)sizeof(header), zeros, sizeof(zeros)))
+			goto done;
+		pos += (long)(sizeof(header) + sizeof(zeros));
+	}
+	if (fflush(file) != 0 || sqfs_init(&fs, fileno(file), 0) != SQFS_OK)
+		goto done;
+	if (sqfs_inode_get(&fs, &inode, sqfs_inode_root(&fs)) != SQFS_OK)
+		goto destroy;
+
+	/* Populate a 1-entry blockidx for a 2100-block file. */
+	inode.base.inode_number = 2;
+	inode.xtra.reg.frag_idx = SQUASHFS_INVALID_FRAG;
+	inode.xtra.reg.file_size = 2100U * 4096U;
+	inode.next.block = 1024;
+	inode.next.offset = 0;
+	if (sqfs_blockidx_blocklist(&fs, &inode, &bl, (sqfs_off_t)2090 * 4096) != SQFS_OK)
+		goto destroy;
+
+	/* Different inode with the same inode_number must not reuse the cache. */
+	inode.next.offset = 4;
+	inode.xtra.reg.file_size = (uint64_t)1 << 40;
+	if (sqfs_blockidx_blocklist(&fs, &inode, &bl, (sqfs_off_t)4500 * 4096) != SQFS_ERR)
+		goto destroy;
+
+	/* Even on a cache hit at the same cursor, metablock past bp->count must fail. */
+	inode.next.offset = 0;
+	ok = sqfs_blockidx_blocklist(&fs, &inode, &bl, (sqfs_off_t)4500 * 4096) == SQFS_ERR;
+destroy:
+	sqfs_destroy(&fs);
+done:
+	fclose(file);
+	return ok;
+}
+
 int main(void) {
 	if (!test_block_size(SQUASHFS_FILE_SIZE, SQUASHFS_FILE_LOG, SQFS_OK) ||
 		!test_block_size(SQUASHFS_FILE_MAX_SIZE, SQUASHFS_FILE_MAX_LOG, SQFS_OK) ||
@@ -167,7 +297,9 @@ int main(void) {
 		!test_block_size(SQUASHFS_FILE_SIZE, 16, SQFS_BADFORMAT) ||
 		!test_block_size(SQUASHFS_FILE_SIZE, UINT16_MAX, SQFS_BADFORMAT) ||
 		!test_block_size(SQUASHFS_FILE_MAX_SIZE * 2U, 21, SQFS_BADFORMAT) ||
-		!test_metadata_offset() || !test_fragment_offset()) {
+		!test_metadata_offset() || !test_fragment_offset() ||
+		!test_table_bounds() || !test_oversized_md_block() ||
+		!test_blockidx_fragment_boundary() || !test_blockidx_bounds()) {
 		fprintf(stderr, "malformed image regression test failed\n");
 		return 1;
 	}

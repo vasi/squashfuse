@@ -29,6 +29,7 @@
 #include "squashfs_fs.h"
 #include "swap.h"
 
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -37,14 +38,19 @@ sqfs_err sqfs_table_init(sqfs_table *table, sqfs_fd_t fd, sqfs_off_t start, size
 	size_t i;
 	size_t nblocks, bread;
 	
+	table->each = each;
+	table->count = 0;
+	table->blocks = NULL;
 	if (count == 0)
 		return SQFS_OK;
+	if (each == 0 || count > SIZE_MAX / each)
+		return SQFS_ERR;
 	
-	nblocks = sqfs_divceil(each * count, SQUASHFS_METADATA_SIZE);
+	nblocks = sqfs_divceil((uint64_t)each * count, SQUASHFS_METADATA_SIZE);
+	if (nblocks > SIZE_MAX / sizeof(uint64_t))
+		return SQFS_ERR;
 	bread = nblocks * sizeof(uint64_t);
 	
-	table->each = each;
-	table->count = count;
 	if (!(table->blocks = malloc(bread)))
 		goto err;
 	if (sqfs_pread(fd, table->blocks, bread, start) != bread)
@@ -53,11 +59,13 @@ sqfs_err sqfs_table_init(sqfs_table *table, sqfs_fd_t fd, sqfs_off_t start, size
 	for (i = 0; i < nblocks; ++i)
 		sqfs_swapin64(&table->blocks[i]);
 	
+	table->count = count;
 	return SQFS_OK;
 	
 err:
 	free(table->blocks);
 	table->blocks = NULL;
+	table->count = 0;
 	return SQFS_ERR;
 }
 
@@ -81,6 +89,10 @@ sqfs_err sqfs_table_get(sqfs_table *table, sqfs *fs, size_t idx, void *buf) {
 	bpos = table->blocks[bnum];
 	if (sqfs_md_cache(fs, &bpos, &block))
 		return SQFS_ERR;
+	if (off > block->size || table->each > block->size - off) {
+		sqfs_block_dispose(block);
+		return SQFS_ERR;
+	}
 	
 	memcpy(buf, (char*)(block->data) + off, table->each);
 	sqfs_block_dispose(block);

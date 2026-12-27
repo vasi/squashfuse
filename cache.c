@@ -108,8 +108,7 @@ void *sqfs_cache_get(sqfs_cache *cache, sqfs_cache_idx idx) {
 
 	for (i = 0; i < c->count; ++i) {
 		hdr = sqfs_cache_entry_header(c, i);
-		if (hdr->idx == idx) {
-			assert(hdr->valid);
+		if (hdr->valid && hdr->idx == idx) {
 			return sqfs_cache_entry(c, i);
 		}
 	}
