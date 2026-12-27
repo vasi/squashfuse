@@ -1,6 +1,10 @@
 name: Github Actions CI
 on:
+  push:
+    branches:
+      - master
   pull_request:
+  workflow_dispatch:
   schedule:
     # Every friday
     - cron: '0 0 * * 5'
