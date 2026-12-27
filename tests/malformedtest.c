@@ -323,20 +323,21 @@ static int test_lzma_short_stream(void) {
 }
 
 static int test_superblock_read(void) {
-	FILE *file = tmpfile();
+	FILE *file;
 	sqfs fs;
-	int ok = 0;
+	int ok;
 
 	/* A failed read is an I/O error, not evidence of a bad format. */
 	if (sqfs_init(&fs, (sqfs_fd_t)-1, 0) != SQFS_ERR)
 		return 0;
 
 	/* A file too short to hold a superblock is not a squashfs image. */
+	file = tmpfile();
 	if (!file)
 		return 0;
 	ok = sqfs_init(&fs, fileno(file), 0) == SQFS_BADFORMAT;
-	if (ok && write_at(file, 0, "hsqs", 4) && fflush(file) == 0)
-		ok = sqfs_init(&fs, fileno(file), 0) == SQFS_BADFORMAT;
+	ok = ok && write_at(file, 0, "hsqs", 4) && fflush(file) == 0;
+	ok = ok && sqfs_init(&fs, fileno(file), 0) == SQFS_BADFORMAT;
 	fclose(file);
 	return ok;
 }

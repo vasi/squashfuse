@@ -33,8 +33,12 @@
 		ov.Offset = (DWORD)off;
 		ov.OffsetHigh = (DWORD)(off >> 32);
 
-		if (ReadFile(file, buf, count, &bread, &ov) == FALSE)
+		if (ReadFile(file, buf, count, &bread, &ov) == FALSE) {
+			/* Reading at or past EOF is not an error, like pread() */
+			if (GetLastError() == ERROR_HANDLE_EOF)
+				return 0;
 			return -1;
+		}
 		return bread;
 	}
 #else
@@ -48,7 +52,7 @@
 
 	/* pread() may legitimately return fewer bytes than requested before EOF
 	 * (signals, network or FUSE filesystems), so keep reading until we have
-	 * everything, hit EOF, or fail. Returns -1 only if nothing was read. */
+	 * everything or hit EOF. Returns -1 on any other error (not EINTR). */
 	ssize_t sqfs_pread(sqfs_fd_t fd, void *buf, size_t count, sqfs_off_t off) {
 		size_t done = 0;
 		while (done < count) {
@@ -57,7 +61,7 @@
 			if (n < 0) {
 				if (errno == EINTR)
 					continue;
-				return done ? (ssize_t)done : -1;
+				return -1;
 			}
 			if (n == 0)
 				break;
