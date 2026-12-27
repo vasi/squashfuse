@@ -1,4 +1,5 @@
 /* Regression tests for malformed on-disk offsets and block geometry. */
+#include "decompress.h"
 #include "fs.h"
 #include "file.h"
 #include "swap.h"
@@ -289,6 +290,38 @@ done:
 	return ok;
 }
 
+static int test_lzma_short_stream(void) {
+	sqfs_decompressor lzma = sqfs_decompressor_get(LZMA_COMPRESSION);
+	/* LZMA-alone stream that decompresses to "ABCD" (4 bytes) with an
+	 * end-of-payload marker (so lzma_code returns LZMA_STREAM_END). */
+	uint8_t in[] = {
+		0x5d, 0x00, 0x00, 0x80, 0x00,
+		0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		0x00, 0x20, 0x90, 0x84, 0x76, 0xc3, 0xf0, 0x11,
+		0xb2, 0xff, 0xfa, 0x1c, 0x80, 0x00
+	};
+	char out[64];
+	size_t outsz;
+
+	if (!lzma)
+		return 1;
+	outsz = sizeof(out);
+	if (lzma(in, sizeof(in), out, &outsz) != SQFS_OK ||
+		outsz != 4 || memcmp(out, "ABCD", 4) != 0)
+		return 0;
+
+	/* Header claims 64 uncompressed bytes, but stream ends after 4. */
+	in[5] = 64;
+	outsz = sizeof(out);
+	if (lzma(in, sizeof(in), out, &outsz) != SQFS_ERR)
+		return 0;
+
+	/* Header claims 2 uncompressed bytes, but stream produces 4. */
+	in[5] = 2;
+	outsz = sizeof(out);
+	return lzma(in, sizeof(in), out, &outsz) == SQFS_ERR;
+}
+
 int main(void) {
 	if (!test_block_size(SQUASHFS_FILE_SIZE, SQUASHFS_FILE_LOG, SQFS_OK) ||
 		!test_block_size(SQUASHFS_FILE_MAX_SIZE, SQUASHFS_FILE_MAX_LOG, SQFS_OK) ||
@@ -299,7 +332,8 @@ int main(void) {
 		!test_block_size(SQUASHFS_FILE_MAX_SIZE * 2U, 21, SQFS_BADFORMAT) ||
 		!test_metadata_offset() || !test_fragment_offset() ||
 		!test_table_bounds() || !test_oversized_md_block() ||
-		!test_blockidx_fragment_boundary() || !test_blockidx_bounds()) {
+		!test_blockidx_fragment_boundary() || !test_blockidx_bounds() ||
+		!test_lzma_short_stream()) {
 		fprintf(stderr, "malformed image regression test failed\n");
 		return 1;
 	}
