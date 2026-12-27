@@ -41,6 +41,10 @@ Details
       Build: gcc make libc-dev libfuse-dev libz-dev liblzo2-dev
         liblzma-dev liblz4-dev libattr1-dev pkg-config
       Runtime: libfuse2 zlib1g liblzo2-2 liblzma2
+    - zypper
+      Build: gcc make glibc-devel fuse-devel zlib-devel lzo-devel
+        xz-devel liblz4-devel libattr-devel pkg-config
+      Runtime: libfuse2 libz1 liblzo2-2 liblzma5
     - nix (all packages provided in `shell.nix')
       Build: gcc gnumake autoconf automake libtool pkg-config
         fuse3 zlib zstd lzo lz4 lzma xz

@@ -126,7 +126,22 @@ For example on Ubuntu 22.04:
   $ make check
   $ sudo make install
 
-2e. Example: NixOS
+2e. Example: openSUSE
+---------------------
+
+For example on openSUSE:
+
+  $ sudo zypper install gcc make pkg-config fuse3-devel \
+    zlib-devel lzo-devel xz-devel liblz4-devel libzstd-devel \
+    automake autoconf libtool \
+    fuse3 fio squashfs
+  $ ./autogen.sh
+  $ ./configure
+  $ make -j4
+  $ make check
+  $ sudo make install
+
+2f. Example: NixOS
 ------------------
 
 For example on NixOS:
@@ -139,7 +154,7 @@ For example on NixOS:
 To install to your system, a custom Nix package should be built. Otherwise,
 you can simply move the binaries to `~/.local/bin'
 
-2f. Example: macOS
+2g. Example: macOS
 ------------------
 
 On macOS, for example, install macFUSE, and then:
@@ -153,7 +168,7 @@ On macOS, for example, install macFUSE, and then:
   $ make check
   $ make install
 
-2g. Usage
+2h. Usage
 ---------
 You'll need a SquashFS archive to use squashfuse. If you don't already have
 one, you can create one using the `mksquashfs' utility from the squashfs-tools
