@@ -12,6 +12,7 @@ squashfuse_extract
 
 .libs
 .deps
+.dirstamp
 Makefile
 Makefile.in
 aclocal.m4
@@ -19,6 +20,7 @@ autom4te.cache
 build-aux
 /config.*
 configure
+configure~
 libtool
 stamp-h1
 *.pc
@@ -35,3 +37,8 @@ tests/lib.sh
 tests/ll-smoke.sh
 tests/ll-smoke-singlethreaded.sh
 tests/umount-test.sh
+tests/cachetest
+tests/endiantest
+tests/malformedtest
+tests/*.log
+tests/*.trs

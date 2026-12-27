@@ -157,7 +157,7 @@ jobs:
           make
           # test
           if ! make check; then
-            cat test-suite.log
+            cat tests/test-suite.log
             exit 1
           fi
           diff -u ci/expected-features/all ci/features

@@ -104,13 +104,14 @@ squashfuse_extract_LDADD = libsquashfuse.la $(COMPRESSION_LIBS) \
   $(FUSE_LIBS)
 endif
 
+TEST_SUITE_LOG = tests/test-suite.log
 TESTS =
 check_PROGRAMS =
 if SQ_ZLIB_TESTS
-TESTS += malformedtest
-check_PROGRAMS += malformedtest
-malformedtest_SOURCES = tests/malformedtest.c
-malformedtest_LDADD = libsquashfuse.la $(COMPRESSION_LIBS)
+TESTS += tests/malformedtest
+check_PROGRAMS += tests/malformedtest
+tests_malformedtest_SOURCES = tests/malformedtest.c
+tests_malformedtest_LDADD = libsquashfuse.la $(COMPRESSION_LIBS)
 endif
 if SQ_FUSE_TESTS
 TESTS += tests/ll-smoke.sh
@@ -124,11 +125,11 @@ endif
 if SIGTERM_HANDLER
 TESTS += tests/umount-test.sh
 endif
-check_PROGRAMS += cachetest endiantest
-cachetest_SOURCES=tests/cachetest.c
-cachetest_LDADD=libsquashfuse.la $(COMPRESSION_LIBS)
-endiantest_SOURCES = tests/endiantest.c
-TESTS += cachetest endiantest
+check_PROGRAMS += tests/cachetest tests/endiantest
+tests_cachetest_SOURCES = tests/cachetest.c
+tests_cachetest_LDADD = libsquashfuse.la $(COMPRESSION_LIBS)
+tests_endiantest_SOURCES = tests/endiantest.c
+TESTS += tests/cachetest tests/endiantest
 endif
 if SQ_DEMO_TESTS
 TESTS += tests/ls.sh
