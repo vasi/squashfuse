@@ -288,7 +288,7 @@ sqfs_err sqfs_blockidx_blocklist(sqfs *fs, sqfs_inode *inode,
 	
 	sqfs_blocklist_init(fs, inode, bl);
 	block = (size_t)(start / fs->sb.block_size);
-	if (block > bl->remain) { /* fragment */
+	if (block >= bl->remain) { /* fragment */
 		bl->remain = 0;
 		return SQFS_OK;
 	}

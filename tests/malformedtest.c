@@ -218,6 +218,28 @@ done:
 	return ok;
 }
 
+static int test_blockidx_fragment_boundary(void) {
+	FILE *file = make_image(4096, 12);
+	sqfs fs;
+	sqfs_inode inode;
+	sqfs_blocklist bl;
+	int ok = 0;
+	if (!file)
+		return 0;
+	if (sqfs_init(&fs, fileno(file), 0) != SQFS_OK)
+		goto done;
+	if (sqfs_inode_get(&fs, &inode, sqfs_inode_root(&fs)) != SQFS_OK)
+		goto destroy;
+	inode.xtra.reg.file_size = 4088U * 4096U + 4U;
+	ok = sqfs_blockidx_blocklist(&fs, &inode, &bl, (sqfs_off_t)4088 * 4096) == SQFS_OK &&
+		bl.remain == 0;
+destroy:
+	sqfs_destroy(&fs);
+done:
+	fclose(file);
+	return ok;
+}
+
 int main(void) {
 	if (!test_block_size(SQUASHFS_FILE_SIZE, SQUASHFS_FILE_LOG, SQFS_OK) ||
 		!test_block_size(SQUASHFS_FILE_MAX_SIZE, SQUASHFS_FILE_MAX_LOG, SQFS_OK) ||
@@ -227,7 +249,8 @@ int main(void) {
 		!test_block_size(SQUASHFS_FILE_SIZE, UINT16_MAX, SQFS_BADFORMAT) ||
 		!test_block_size(SQUASHFS_FILE_MAX_SIZE * 2U, 21, SQFS_BADFORMAT) ||
 		!test_metadata_offset() || !test_fragment_offset() ||
-		!test_table_bounds() || !test_oversized_md_block()) {
+		!test_table_bounds() || !test_oversized_md_block() ||
+		!test_blockidx_fragment_boundary()) {
 		fprintf(stderr, "malformed image regression test failed\n");
 		return 1;
 	}
