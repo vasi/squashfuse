@@ -28,6 +28,7 @@
 #include "swap.h"
 #include "table.h"
 
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -219,24 +220,31 @@ Then to read block N, we just calculate which metadata block index
 only need to read that one MD-block to seek within the file.
 */
 
+typedef struct {
+	sqfs_blockidx_entry *entries;
+	size_t count;
+} sqfs_blockidx_cache_entry;
+
 /* Is a file worth indexing? */
 static bool sqfs_blockidx_indexable(sqfs *fs, sqfs_inode *inode) {
-	size_t blocks = sqfs_blocklist_count(fs, inode);
-	size_t md_size = blocks * sizeof(sqfs_blocklist_entry);
-	return md_size >= SQUASHFS_METADATA_SIZE;
+	return sqfs_blocklist_count(fs, inode) >=
+		SQUASHFS_METADATA_SIZE / sizeof(sqfs_blocklist_entry);
 }
 
 static void sqfs_blockidx_dispose(void *data) {
-	free(*(sqfs_blockidx_entry**)data);
+	sqfs_blockidx_cache_entry *entry = (sqfs_blockidx_cache_entry *)data;
+	free(entry->entries);
+	entry->entries = NULL;
+	entry->count = 0;
 }
 
 sqfs_err sqfs_blockidx_init(sqfs_cache *cache) {
-	return sqfs_cache_init(cache, sizeof(sqfs_blockidx_entry**),
+	return sqfs_cache_init(cache, sizeof(sqfs_blockidx_cache_entry),
 		SQUASHFS_META_SLOTS, &sqfs_blockidx_dispose);
 }
 
-sqfs_err sqfs_blockidx_add(sqfs *fs, sqfs_inode *inode,
-		sqfs_blockidx_entry **out, sqfs_blockidx_entry **cachep) {
+static sqfs_err sqfs_blockidx_add(sqfs *fs, sqfs_inode *inode,
+		sqfs_blockidx_cache_entry *cachep) {
 	size_t blocks;	/* Number of blocks in the file */
 	size_t md_size; /* Amount of metadata necessary to hold the blocksizes */
 	size_t count; 	/* Number of block-index entries necessary */
@@ -247,13 +255,17 @@ sqfs_err sqfs_blockidx_add(sqfs *fs, sqfs_inode *inode,
 	size_t i = 0;
 	bool first = true;
 	
-	*out = NULL;
-	
 	blocks = sqfs_blocklist_count(fs, inode);
+	if (blocks == 0 || blocks > SIZE_MAX / sizeof(sqfs_blocklist_entry))
+		return SQFS_ERR;
 	md_size = blocks * sizeof(sqfs_blocklist_entry);
+	if (inode->next.offset > SIZE_MAX - md_size)
+		return SQFS_ERR;
 	count = (inode->next.offset + md_size - 1)
 		/ SQUASHFS_METADATA_SIZE;
-	blockidx = malloc(count * sizeof(sqfs_blockidx_entry));
+	if (count == 0)
+		return SQFS_ERR;
+	blockidx = calloc(count, sizeof(sqfs_blockidx_entry));
 	if (!blockidx)
 		return SQFS_ERR;
 	
@@ -276,14 +288,16 @@ sqfs_err sqfs_blockidx_add(sqfs *fs, sqfs_inode *inode,
 		}
 	}
 
-	*out = *cachep = blockidx;
+	cachep->entries = blockidx;
+	cachep->count = i;
 	return SQFS_OK;
 }
 
 sqfs_err sqfs_blockidx_blocklist(sqfs *fs, sqfs_inode *inode,
 		sqfs_blocklist *bl, sqfs_off_t start) {
 	size_t block, metablock, skipped;
-	sqfs_blockidx_entry *blockidx, **bp;
+	sqfs_blockidx_entry *blockidx;
+	sqfs_blockidx_cache_entry *bp;
 	sqfs_cache_idx idx;
 	
 	sqfs_blocklist_init(fs, inode, bl);
@@ -294,6 +308,8 @@ sqfs_err sqfs_blockidx_blocklist(sqfs *fs, sqfs_inode *inode,
 	}
 	
 	/* How many MD-blocks do we want to skip? */
+	if (block > (SIZE_MAX - bl->cur.offset) / sizeof(sqfs_blocklist_entry))
+		return SQFS_ERR;
 	metablock = (bl->cur.offset + block * sizeof(sqfs_blocklist_entry))
 		/ SQUASHFS_METADATA_SIZE;
 	if (metablock == 0)
@@ -306,10 +322,8 @@ sqfs_err sqfs_blockidx_blocklist(sqfs *fs, sqfs_inode *inode,
 	idx = (((sqfs_cache_idx)(inode->next.block - fs->sb.inode_table_start)) << 16 |
 		(inode->next.offset & 0xffff)) + 1;
 	bp = sqfs_cache_get(&fs->blockidx, idx);
-	if (sqfs_cache_entry_valid(&fs->blockidx, bp)) {
-		blockidx = *bp;
-	} else {
-		sqfs_err err = sqfs_blockidx_add(fs, inode, &blockidx, bp);
+	if (!sqfs_cache_entry_valid(&fs->blockidx, bp)) {
+		sqfs_err err = sqfs_blockidx_add(fs, inode, bp);
 		if (err) {
 			sqfs_cache_put(&fs->blockidx, bp);
 			return err;
@@ -319,8 +333,12 @@ sqfs_err sqfs_blockidx_blocklist(sqfs *fs, sqfs_inode *inode,
 	
 	skipped = (metablock * SQUASHFS_METADATA_SIZE / sizeof(sqfs_blocklist_entry))
 		- (bl->cur.offset / sizeof(sqfs_blocklist_entry));
+	if (metablock - 1 >= bp->count || skipped > bl->remain) {
+		sqfs_cache_put(&fs->blockidx, bp);
+		return SQFS_ERR;
+	}
 	
-	blockidx += metablock - 1;
+	blockidx = bp->entries + (metablock - 1);
 	bl->cur.block = blockidx->md_block + fs->sb.inode_table_start;
 	bl->cur.offset %= sizeof(sqfs_blocklist_entry);
 	bl->remain -= skipped;
