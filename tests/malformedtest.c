@@ -3,6 +3,7 @@
 #include "file.h"
 #include "swap.h"
 
+#include <stddef.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -159,6 +160,43 @@ done:
 	return ok;
 }
 
+static int test_table_bounds(void) {
+	FILE *file = make_image(SQUASHFS_FILE_SIZE, SQUASHFS_FILE_LOG);
+	sqfs fs;
+	struct squashfs_fragment_entry frag;
+	uint32_t fragments = 2;
+	uint16_t header;
+	int ok = 0;
+	if (!file)
+		return 0;
+	sqfs_swapin32(&fragments);
+	if (!write_at(file, offsetof(struct squashfs_super_block, fragments),
+			&fragments, sizeof(fragments)) || fflush(file) != 0)
+		goto done;
+	if (sqfs_init(&fs, fileno(file), 0) != SQFS_OK)
+		goto done;
+	if (sqfs_frag_entry(&fs, &frag, 0) != SQFS_OK)
+		goto destroy;
+	if (sqfs_frag_entry(&fs, &frag, 1) != SQFS_ERR)
+		goto destroy;
+	sqfs_destroy(&fs);
+
+	/* Also reject a truncated metadata block even for entry 0. */
+	header = SQUASHFS_COMPRESSED_BIT | 1;
+	sqfs_swapin16(&header);
+	if (!write_at(file, FRAGMENT_METADATA_START, &header, sizeof(header)) ||
+		fflush(file) != 0)
+		goto done;
+	if (sqfs_init(&fs, fileno(file), 0) != SQFS_OK)
+		goto done;
+	ok = sqfs_frag_entry(&fs, &frag, 0) == SQFS_ERR;
+destroy:
+	sqfs_destroy(&fs);
+done:
+	fclose(file);
+	return ok;
+}
+
 int main(void) {
 	if (!test_block_size(SQUASHFS_FILE_SIZE, SQUASHFS_FILE_LOG, SQFS_OK) ||
 		!test_block_size(SQUASHFS_FILE_MAX_SIZE, SQUASHFS_FILE_MAX_LOG, SQFS_OK) ||
@@ -167,7 +205,8 @@ int main(void) {
 		!test_block_size(SQUASHFS_FILE_SIZE, 16, SQFS_BADFORMAT) ||
 		!test_block_size(SQUASHFS_FILE_SIZE, UINT16_MAX, SQFS_BADFORMAT) ||
 		!test_block_size(SQUASHFS_FILE_MAX_SIZE * 2U, 21, SQFS_BADFORMAT) ||
-		!test_metadata_offset() || !test_fragment_offset()) {
+		!test_metadata_offset() || !test_fragment_offset() ||
+		!test_table_bounds()) {
 		fprintf(stderr, "malformed image regression test failed\n");
 		return 1;
 	}
