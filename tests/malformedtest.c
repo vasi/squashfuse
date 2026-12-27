@@ -322,6 +322,25 @@ static int test_lzma_short_stream(void) {
 	return lzma(in, sizeof(in), out, &outsz) == SQFS_ERR;
 }
 
+static int test_superblock_read(void) {
+	FILE *file = tmpfile();
+	sqfs fs;
+	int ok = 0;
+
+	/* A failed read is an I/O error, not evidence of a bad format. */
+	if (sqfs_init(&fs, (sqfs_fd_t)-1, 0) != SQFS_ERR)
+		return 0;
+
+	/* A file too short to hold a superblock is not a squashfs image. */
+	if (!file)
+		return 0;
+	ok = sqfs_init(&fs, fileno(file), 0) == SQFS_BADFORMAT;
+	if (ok && write_at(file, 0, "hsqs", 4) && fflush(file) == 0)
+		ok = sqfs_init(&fs, fileno(file), 0) == SQFS_BADFORMAT;
+	fclose(file);
+	return ok;
+}
+
 int main(void) {
 	if (!test_block_size(SQUASHFS_FILE_SIZE, SQUASHFS_FILE_LOG, SQFS_OK) ||
 		!test_block_size(SQUASHFS_FILE_MAX_SIZE, SQUASHFS_FILE_MAX_LOG, SQFS_OK) ||
@@ -333,7 +352,7 @@ int main(void) {
 		!test_metadata_offset() || !test_fragment_offset() ||
 		!test_table_bounds() || !test_oversized_md_block() ||
 		!test_blockidx_fragment_boundary() || !test_blockidx_bounds() ||
-		!test_lzma_short_stream()) {
+		!test_lzma_short_stream() || !test_superblock_read()) {
 		fprintf(stderr, "malformed image regression test failed\n");
 		return 1;
 	}

@@ -61,12 +61,16 @@ sqfs_compression_type sqfs_compression(sqfs *fs) {
 
 sqfs_err sqfs_init_with_subdir(sqfs *fs, sqfs_fd_t fd, size_t offset, const char *subdir) {
 	sqfs_err err = SQFS_OK;
+	ssize_t nread;
 	memset(fs, 0, sizeof(*fs));
-	
+
 	fs->fd = fd;
 	fs->offset = offset;
-	if (sqfs_pread(fd, &fs->sb, sizeof(fs->sb), fs->offset) != sizeof(fs->sb))
-		return SQFS_BADFORMAT;
+	nread = sqfs_pread(fd, &fs->sb, sizeof(fs->sb), fs->offset);
+	if (nread < 0)
+		return SQFS_ERR; /* I/O error, not necessarily a bad image */
+	if ((size_t)nread != sizeof(fs->sb))
+		return SQFS_BADFORMAT; /* too short to be a squashfs image */
 	sqfs_swapin_super_block(&fs->sb);
 	
 	if (fs->sb.s_magic != SQUASHFS_MAGIC) {
