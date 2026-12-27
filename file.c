@@ -301,8 +301,10 @@ sqfs_err sqfs_blockidx_blocklist(sqfs *fs, sqfs_inode *inode,
 	if (!sqfs_blockidx_indexable(fs, inode))
 		return SQFS_OK; /* too small to index */
 	
-	/* Get the index, creating it if necessary */
-	idx = inode->base.inode_number + 1; /* zero means invalid index */
+	/* Get the index, creating it if necessary. Key on the inode's metadata
+	 * position rather than inode_number, which is not guaranteed unique. */
+	idx = (((sqfs_cache_idx)(inode->next.block - fs->sb.inode_table_start)) << 16 |
+		(inode->next.offset & 0xffff)) + 1;
 	bp = sqfs_cache_get(&fs->blockidx, idx);
 	if (sqfs_cache_entry_valid(&fs->blockidx, bp)) {
 		blockidx = *bp;
